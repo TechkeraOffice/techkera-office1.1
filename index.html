@@ -88,17 +88,20 @@ tab="home";render()}))}
 
 let fresh=false;
 const att1=d=>col("attendance").doc(user.uid+"_"+d);
-async function clockIn(){const day=npt(),r=att1(day),a=(await r.get()).data();
+const myAtt=async d=>(await rows(col("attendance").where("uid","==",user.uid))).find(a=>a.date==d);
+async function clockIn(){const day=npt(),r=att1(day),a=await myAtt(day);
 if(!a)await r.set({uid:user.uid,name:me.name,date:day,inTime:stamp()});
 else if(fresh&&a.outTime)await r.update({outTime:firebase.firestore.FieldValue.delete()});
 if(fresh||!a)await log("Logged in",day)}
-async function signOut(){try{if(me&&me.role!="Admin")for(const d of[npt(),npt(new Date(Date.now()-864e5))]){const r=att1(d),a=(await r.get()).data();
+async function signOut(){try{if(me&&me.role!="Admin")for(const d of[npt(),npt(new Date(Date.now()-864e5))]){const r=att1(d),a=await myAtt(d);
 if(a&&!a.outTime){await r.update({outTime:stamp()});await log("Logged out",d);break}}}catch(e){alert("Logout time not saved: "+e.message)}
 await firebase.auth().signOut()}
 const server=(action,uid,password)=>firebase.app().functions("asia-south1").httpsCallable("manageStaff")({action,uid,password});
 
-function login(){$("app").innerHTML=`<main><div class="c login"><img src="${LOGO}" alt="Techkera Solution Pvt Ltd"><input id="id" placeholder="Admin email or Staff ID" autocapitalize="none"><input id="pw" type="password" placeholder="Password or PIN"><button id="go">Sign in</button></div></main>`;
-$("go").onclick=run(async()=>{let i=V("id").toLowerCase();if(!i.includes("@"))i+="@users.techkera.app";fresh=true;await firebase.auth().signInWithEmailAndPassword(i,$("pw").value)})}
+function login(){$("app").innerHTML=`<main><div class="c login"><img src="${LOGO}" alt="Techkera Solution Pvt Ltd"><input id="id" placeholder="Admin email or Staff ID" autocapitalize="none"><input id="pw" type="password" placeholder="Password or PIN"><label><input id="rm" type="checkbox" style="width:auto"> Remember me</label><button id="go">Sign in</button></div></main>`;
+try{const x=JSON.parse(localStorage.getItem("remember"));if(x){$("id").value=x.id;$("pw").value=x.pw||"";$("rm").checked=true}}catch(e){}
+$("go").onclick=run(async()=>{let i=V("id").toLowerCase();if(!i.includes("@"))i+="@users.techkera.app";const id=V("id"),pw=$("pw").value,rm=$("rm").checked;fresh=true;await firebase.auth().signInWithEmailAndPassword(i,pw);
+try{rm?localStorage.setItem("remember",JSON.stringify(id.includes("@")?{id}:{id,pw})):localStorage.removeItem("remember")}catch(e){}})}
 
 const boss=()=>me.role!="Staff";
 const log=(action,what)=>col("history").add({uid:user.uid,by:me.name,action,what,at:stamp()}).catch(()=>{});
@@ -123,7 +126,7 @@ $("v").onchange=null;await{home,tasks,staff,settings,clients,report,att,cal}[tab
 
 async function home(){const day=npt(),id=user.uid+"_"+day;
 const list=boss()?await rows(col("attendance").where("date","==",day)):[];
-const d=me.role=="Admin"?null:(await col("attendance").doc(id).get()).data();
+const d=me.role=="Admin"?null:await myAtt(day);
 const line=a=>{const i=tm(a.inTime),h=a.inTime&&a.outTime?((a.outTime.seconds-a.inTime.seconds)/3600).toFixed(1)+" h":"";return`${a.date}: Logged in ${i}, Logged out ${tm(a.outTime)} ${h} ${i>"10:00"?"<b>Late</b>":""}`};
 const all=await allTasks(),open=all.filter(t=>t.status=="Pending"||t.status=="In Progress");
 const late=open.filter(t=>t.deadline&&t.deadline<day).length,k=v=>all.filter(t=>t.status==v).length;
@@ -186,7 +189,8 @@ $("v").innerHTML=`<div class="c"><h3>Whole work report</h3>${filters(sel("sn2","
 const draw=()=>{out=t.filter(x=>(!V("sn2")||who(x).includes(V("sn2")))&&(!V("cn")||x.client==V("cn"))&&(!V("st")||x.status==V("st"))&&(!V("f")||x.assigned>=V("f"))&&(!V("z")||x.assigned<=V("z"))).sort((p,q)=>p.assigned.localeCompare(q.assigned)*V("o")).map(x=>[x.assigned,bs(x.assigned),x.title,x.client,who(x).join(", "),x.priority,x.status,x.deadline,x.completed,x.remarks]);$("res").innerHTML=table(H,out)};
 $("v").onchange=draw;draw();$("dl").onclick=()=>save("work-report",H,out)}
 
-async function att(){const people=await team(),mineOnly=c=>boss()?c:c.where("uid","==",user.uid);
+async function att(){let err="";if(me.role!="Admin")await clockIn().catch(e=>err=e.message);
+const people=await team(),mineOnly=c=>boss()?c:c.where("uid","==",user.uid);
 const A=await rows(boss()?col("attendance").orderBy("date","desc").limit(1000):mineOnly(col("attendance"))),L=await rows(mineOnly(col("leaves"))),HD=(await rows(col("holidays"))).filter(h=>h.confirmed);
 const all=A.map(a=>({uid:a.uid,name:a.name,date:a.date,code:"P",in:tm(a.inTime),out:tm(a.outTime),h:a.inTime&&a.outTime?(a.outTime.seconds-a.inTime.seconds)/3600:0,a}));
 const add=(p,date,code)=>{if(!all.some(r=>r.uid==p.uid&&r.date==date))all.push({...p,date,code,in:"-",out:"-",h:0})};
@@ -194,7 +198,7 @@ L.filter(l=>l.status=="Approved").forEach(l=>{for(let d=Date.parse(l.from),i=0;d
 HD.filter(h=>h.date<=npt()).forEach(h=>people.filter(p=>p.active&&(!p.joined||p.joined<=h.date)).forEach(p=>add({uid:p.id,name:p.name},h.date,"PH")));
 const wd=d=>W[new Date(d+"T00:00:00Z").getUTCDay()],H=["Staff","Date","BS date","Code","Logged in","Logged out","Hours"];let out=[],tot=[],shown=[];
 $("v").innerHTML=(me.role=="Admin"?"":`<div class="c"><h3>Apply leave</h3>${sel("lc","Leave type",["SL","PL","HL"])}<small>SL = Sick, PL = Paid, HL = Home. PH (Public Holiday) is automatic.</small><label>From<input type="date" id="lf"></label><label>To<input type="date" id="lt"></label><input id="lr" placeholder="Reason"><button id="la">Send request</button></div>`)+
-`<div class="c"><h3>Leave requests</h3>${L.sort((p,q)=>q.from.localeCompare(p.from)).slice(0,30).map(l=>`<p><b>${E(l.name)}</b> ${E(l.code)}: ${E(l.from)} to ${E(l.to)} (${E(l.reason)}) <b>${E(l.status)}</b> ${me.role=="Admin"&&l.status=="Pending"?`<button class="s" data-y="${l.id}">Approve</button> <button class="s" data-n="${l.id}">Reject</button>`:""}</p>`).join("")||"None."}</div><div class="c"><h3>Work time</h3>${filters(boss()?sel("sn2","All staff",[...new Set(all.map(r=>r.name))]):"")}<button id="dl">Download Excel</button><div id="res"></div></div>`;
+(err?`<div class="c"><b>Login time could not be saved: ${E(err)}</b></div>`:"")+`<div class="c"><h3>Leave requests</h3>${L.sort((p,q)=>q.from.localeCompare(p.from)).slice(0,30).map(l=>`<p><b>${E(l.name)}</b> ${E(l.code)}: ${E(l.from)} to ${E(l.to)} (${E(l.reason)}) <b>${E(l.status)}</b> ${me.role=="Admin"&&l.status=="Pending"?`<button class="s" data-y="${l.id}">Approve</button> <button class="s" data-n="${l.id}">Reject</button>`:""}</p>`).join("")||"None."}</div><div class="c"><h3>Work time</h3>${filters(boss()?sel("sn2","All staff",[...new Set(all.map(r=>r.name))]):"")}<button id="dl">Download Excel</button><div id="res"></div></div>`;
 const draw=()=>{shown=all.filter(r=>(!$("sn2")||!V("sn2")||r.name==V("sn2"))&&(!V("f")||r.date>=V("f"))&&(!V("z")||r.date<=V("z"))).sort((p,q)=>p.date.localeCompare(q.date)*V("o"));
 out=shown.map(r=>[r.name,r.date+" "+wd(r.date),bs(r.date),r.code,r.in,r.out,r.h.toFixed(2)]);
 const sum={};shown.forEach(r=>{const w=new Date(r.date+"T00:00:00Z");w.setUTCDate(w.getUTCDate()-w.getUTCDay());for(const k of[r.name+"|Week from "+w.toISOString().slice(0,10),r.name+"|Month "+bs(r.date).split(" ").slice(-2).join(" ")])sum[k]=(sum[k]||0)+r.h});
