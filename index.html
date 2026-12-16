@@ -55,6 +55,7 @@ input,select{padding:6px 10px;font-size:.9rem}button{padding:7px 14px;font-size:
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <script>
 const CONFIG={apiKey:"AIzaSyDIAY6P_TvH14JoXJ4MXzFZ0GTFFxhSrXc",authDomain:"techkera-office.firebaseapp.com",projectId:"techkera-office",storageBucket:"techkera-office.firebasestorage.app",messagingSenderId:"786956336172",appId:"1:786956336172:web:5bb9d311ec6ab16c07e589"};
 const Q="Coffee first. Miracles second.|Teamwork: someone else remembers the password.|Save your file. Your future self says thanks.|You are the reason the printer behaves. Sometimes.|Monday is just Friday in training.|Small steps still finish big tasks.|Smile. It confuses the deadline.|Have you tried turning it off and on?|A tidy desk is a rare and beautiful legend.|Do it now. Later is very busy.|Great ideas love tea breaks.|Your keyboard believes in you.|Reply all with care, hero.|One task at a time beats ten tabs.|Meetings end faster when snacks run out.|You did not come this far to forget to check in.|Bugs are just surprise homework.|Kindness is free. Use unlimited.|The Wi-Fi is strong with this one.|Dream big. Name your files properly.|Today's forecast: 90% productivity, 10% momo.|Be the colleague who refills the water.|Progress looks good on you.|Ask early. Panic less.|Chairs spin. Deadlines do not.|You make Sunday jealous.|Done is better than 'final_final_v7'.|Good work is quiet. Celebrate loudly anyway.|Your to-do list fears you.|Stretch. Your back sent a request.|Every expert once clicked the wrong button.|Lunch is a valid milestone.|Mute first. Sneeze second.|Win the morning, enjoy the evening.|Help someone. Become a legend.|Inbox zero is a mountain. Enjoy the view.|Charge your phone and your hopes.|The best shortcut is asking a friend.|Innovate. Integrate. Hydrate.|Go home proud. Then go home.".split("|");
@@ -82,11 +83,22 @@ else{firebase.initializeApp(CONFIG);db=firebase.firestore();firebase.auth().onAu
 user=u;if(!u)return login();
 const a=await db.doc("admins/"+u.uid).get();
 if(a.exists){org=u.uid;me={name:"Admin",role:"Admin"}}else{const m=await db.doc("members/"+u.uid).get();me=m.data();
-if(!me||!me.active){await firebase.auth().signOut();return alert("This account is not active.")}org=me.ownerUid}
+if(!me||!me.active){await firebase.auth().signOut();return alert("This account is not active.")}org=me.ownerUid;await clockIn().catch(e=>alert("Login time not saved: "+e.message));fresh=false}
 tab="home";render()}))}
 
+let fresh=false;
+const att1=d=>col("attendance").doc(user.uid+"_"+d);
+async function clockIn(){const day=npt(),r=att1(day),a=(await r.get()).data();
+if(!a)await r.set({uid:user.uid,name:me.name,date:day,inTime:stamp()});
+else if(fresh&&a.outTime)await r.update({outTime:firebase.firestore.FieldValue.delete()});
+if(fresh||!a)await log("Logged in",day)}
+async function signOut(){try{if(me&&me.role!="Admin")for(const d of[npt(),npt(new Date(Date.now()-864e5))]){const r=att1(d),a=(await r.get()).data();
+if(a&&!a.outTime){await r.update({outTime:stamp()});await log("Logged out",d);break}}}catch(e){alert("Logout time not saved: "+e.message)}
+await firebase.auth().signOut()}
+const server=(action,uid,password)=>firebase.app().functions("asia-south1").httpsCallable("manageStaff")({action,uid,password});
+
 function login(){$("app").innerHTML=`<main><div class="c login"><img src="${LOGO}" alt="Techkera Solution Pvt Ltd"><input id="id" placeholder="Admin email or Staff ID" autocapitalize="none"><input id="pw" type="password" placeholder="Password or PIN"><button id="go">Sign in</button></div></main>`;
-$("go").onclick=run(async()=>{let i=V("id").toLowerCase();if(!i.includes("@"))i+="@users.techkera.app";await firebase.auth().signInWithEmailAndPassword(i,$("pw").value)})}
+$("go").onclick=run(async()=>{let i=V("id").toLowerCase();if(!i.includes("@"))i+="@users.techkera.app";fresh=true;await firebase.auth().signInWithEmailAndPassword(i,$("pw").value)})}
 
 const boss=()=>me.role!="Staff";
 const log=(action,what)=>col("history").add({uid:user.uid,by:me.name,action,what,at:stamp()}).catch(()=>{});
@@ -105,14 +117,14 @@ for(const q of P.slice(i+1)){const d=Math.hypot((p[0]-q[0])*w,(p[1]-q[1])*h);if(
 const render=run(async()=>{
 const tabs=["home","tasks",...(boss()?["report"]:[]),"att","cal",...(me.role=="Admin"?["staff"]:[]),...(boss()?["clients"]:[]),"settings"];
 $("app").innerHTML=`<header><img src="${LOGO}" alt="Techkera"><button class="s" id="dm" title="Dark mode">${dark?"☀️":"🌙"}</button><div class="line"></div><span><button class="s" id="np">${np?"123":"१२३"}</button> <button class="s" id="out">Sign out</button></span></header><main><div class="hero"><h2>Namaste, ${E(me.name)}</h2>${D(npt())}</div><nav>${tabs.map(t=>`<button data-t="${t}" class="${t==tab?"on":""}">${{home:"Dashboard",tasks:"Tasks",staff:"Staff",settings:"Settings",clients:"Clients",report:"Work Report",att:"Attendance",cal:"Calendar"}[t]}</button>`).join("")}</nav><div id="v">Loading...</div></main>`;
-$("dm").onclick=()=>{dark=!dark;keep("dark",dark);document.body.classList.toggle("dark",dark);$("dm").textContent=dark?"☀️":"🌙"};$("np").onclick=()=>{np=!np;render()};$("out").onclick=()=>firebase.auth().signOut();
+$("dm").onclick=()=>{dark=!dark;keep("dark",dark);document.body.classList.toggle("dark",dark);$("dm").textContent=dark?"☀️":"🌙"};$("np").onclick=()=>{np=!np;render()};$("out").onclick=run(signOut);
 document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
 $("v").onchange=null;await{home,tasks,staff,settings,clients,report,att,cal}[tab]()});
 
 async function home(){const day=npt(),id=user.uid+"_"+day;
 const list=boss()?await rows(col("attendance").where("date","==",day)):[];
 const d=me.role=="Admin"?null:(await col("attendance").doc(id).get()).data();
-const line=a=>{const i=tm(a.inTime),h=a.inTime&&a.outTime?((a.outTime.seconds-a.inTime.seconds)/3600).toFixed(1)+" h":"";return`In ${i}, Out ${tm(a.outTime)} ${h} ${i>"10:00"?"<b>Late</b>":""}`};
+const line=a=>{const i=tm(a.inTime),h=a.inTime&&a.outTime?((a.outTime.seconds-a.inTime.seconds)/3600).toFixed(1)+" h":"";return`${a.date}: Logged in ${i}, Logged out ${tm(a.outTime)} ${h} ${i>"10:00"?"<b>Late</b>":""}`};
 const all=await allTasks(),open=all.filter(t=>t.status=="Pending"||t.status=="In Progress");
 const late=open.filter(t=>t.deadline&&t.deadline<day).length,k=v=>all.filter(t=>t.status==v).length;
 const P1=k("Pending"),I=k("In Progress"),C=k("Completed"),sum=P1+I+C||1,rate=Math.round(C/sum*100);
@@ -125,11 +137,9 @@ const stats=`<div class="g">${boss()?tile(list.length,"Present today")+tile(Math
 const mine=boss()?"":`<div class="c"><h3>My pending tasks</h3>${open.map(t=>`<p>${E(t.title)}</p>`).join("")||"Nothing pending. Nice work!"}</div>`;
 const nt=(await col("config").doc("notice").get()).data()?.text||"";
 const note=(nt?`<div class="c note"><p>📢 ${[...nt].map((c,i)=>`<i style="animation-delay:${i*.04}s">${E(c)}</i>`).join("")}</p></div>`:"")+(me.role=="Admin"?'<button class="s" id="ne">Edit main notice</button>':"");
-$("v").innerHTML=note+stats+(me.role=="Admin"?"":`<div class="c">${d?line(d):"Not checked in."}${!d?'<button id="in">Check In</button>':!d.outTime?'<button id="co">Check Out</button>':""}</div>`)+
+$("v").innerHTML=note+stats+(me.role=="Admin"?"":`<div class="c">${d?line(d):"Not checked in."}</div>`)+
 (boss()?`<div class="c"><h3>Present today: ${list.length}</h3>${list.map(a=>`<p><b>${E(a.name)}</b><br>${line(a)}</p>`).join("")||"No check-ins yet today."}</div>`:"")+mine;
-if($("ne"))$("ne").onclick=run(async()=>{const x=prompt("Main notice (empty to remove)",nt);if(x===null)return;await col("config").doc("notice").set({text:x.slice(0,150)});await log("Changed notice",x);render()});
-if($("in"))$("in").onclick=run(async()=>{await col("attendance").doc(id).set({uid:user.uid,name:me.name,date:day,inTime:stamp()});await log("Checked in",day);render()});
-if($("co"))$("co").onclick=run(async()=>{await col("attendance").doc(id).update({outTime:stamp()});await log("Checked out",day);render()})}
+if($("ne"))$("ne").onclick=run(async()=>{const x=prompt("Main notice (empty to remove)",nt);if(x===null)return;await col("config").doc("notice").set({text:x.slice(0,150)});await log("Changed notice",x);render()});}
 
 const ST=["Pending","In Progress","Completed","Cancelled"];
 async function tasks(){
@@ -189,8 +199,23 @@ const draw=()=>{shown=all.filter(r=>(!$("sn2")||!V("sn2")||r.name==V("sn2"))&&(!
 out=shown.map(r=>[r.name,r.date+" "+wd(r.date),bs(r.date),r.code,r.in,r.out,r.h.toFixed(2)]);
 const sum={};shown.forEach(r=>{const w=new Date(r.date+"T00:00:00Z");w.setUTCDate(w.getUTCDate()-w.getUTCDay());for(const k of[r.name+"|Week from "+w.toISOString().slice(0,10),r.name+"|Month "+bs(r.date).split(" ").slice(-2).join(" ")])sum[k]=(sum[k]||0)+r.h});
 tot=Object.entries(sum).map(([k,v])=>[...k.split("|"),v.toFixed(2)]);
-$("res").innerHTML=table(H,out)+(me.role=="Admin"?'<p>Edit time: '+shown.map((r,i)=>r.a?`<button class="s" data-e="${i}">${E(r.name)} ${r.date}</button> `:"").join("")+"</p>":"")+"<h3>Weekly and monthly total</h3>"+table(["Staff","Period","Hours"],tot);
-document.querySelectorAll("[data-e]").forEach(b=>b.onclick=run(async()=>{const r=shown[b.dataset.e],o={};for(const[k,l,v]of[["inTime","Logged in",r.in],["outTime","Logged out",r.out]]){const x=prompt(l+" time (HH:MM, 24 hour)",v=="-"?"":v);if(x===null)return;if(x){if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(x))return alert("Use HH:MM");o[k]=new Date(`${r.date}T${x}:00+05:45`)}}await col("attendance").doc(r.a.id).update(o);await log("Edited time",r.name+" "+r.date);render()}))};
+$("res").innerHTML=table(H,out)+(me.role=="Admin"?'<p>Edit date/time: '+shown.map((r,i)=>r.a?`<button class="s" data-e="${i}">${E(r.name)} ${r.date}</button> `:"").join("")+"</p>":"")+"<h3>Weekly and monthly total</h3>"+table(["Staff","Period","Hours"],tot);
+document.querySelectorAll("[data-e]").forEach(b=>b.onclick=run(async()=>{const r=shown[b.dataset.e],o={},changes=[];
+const fmt=d=>npt(d)+" "+d.toLocaleTimeString("en-GB",{timeZone:"Asia/Kathmandu",hour:"2-digit",minute:"2-digit"});
+const val={};for(const[k,l]of[["inTime","Logged in"],["outTime","Logged out"]]){const was=r.a[k]?fmt(r.a[k].toDate()):"";
+const x=prompt(r.name+": "+l+" date and time (YYYY-MM-DD HH:MM, 24 hour)"+(k=="outTime"?". Leave empty for no logout.":""),was||r.date+" ");if(x===null)return;
+const v=x.trim()==r.date?"":x.trim(),t=new Date(v.replace(" ","T")+":00+05:45");
+if(v&&fmt(t)!=v)return alert("Use YYYY-MM-DD HH:MM, for example "+r.date+" 09:30");
+if(!v&&k=="inTime")return alert("Login date and time is needed.");
+val[k]=v;if(v!=was){o[k]=v?t:firebase.firestore.FieldValue.delete();changes.push(l+": "+(was||"none")+" → "+(v||"none"))}}
+if(val.outTime&&val.outTime<val.inTime)return alert("Logout cannot be before login.");
+if(!changes.length)return;
+const date=val.inTime.slice(0,10),old=col("attendance").doc(r.a.id);
+if(date==r.a.date)await old.update(o);
+else{const next=col("attendance").doc(r.uid+"_"+date);if((await next.get()).exists)return alert(r.name+" already has a record on "+date+".");
+const{id,...data}=r.a;Object.assign(data,{date},o.inTime&&{inTime:o.inTime},o.outTime&&{outTime:o.outTime});if(!val.outTime)delete data.outTime;
+await db.batch().set(next,data).delete(old).commit()}
+await log("Edited date/time",r.name+" | "+changes.join(" | "));render()}))};
 $("v").onchange=draw;draw();$("dl").onclick=()=>save("attendance",H,[...out,[],["Staff","Period","Hours"],...tot]);
 if($("la"))$("la").onclick=run(async()=>{if(!V("lc")||!V("lf")||V("lt")<V("lf"))return alert("Check leave type and dates.");await col("leaves").add({uid:user.uid,name:me.name,code:V("lc"),from:V("lf"),to:V("lt"),reason:V("lr"),status:"Pending"});await log("Asked leave",V("lc"));render()});
 document.querySelectorAll("[data-y],[data-n]").forEach(b=>b.onclick=run(async()=>{const st=b.dataset.y?"Approved":"Rejected";await col("leaves").doc(b.dataset.y||b.dataset.n).update({status:st});await log(st+" leave",b.parentNode.firstChild.textContent);render()}))}
@@ -205,7 +230,12 @@ const move=k=>{cm+=k;if(cm>11){cm=0;cy++}if(cm<0){cm=11;cy--}if(cy<0){cy=0;cm=0}
 if(me.role=="Admin")document.querySelectorAll("[data-d]").forEach(b=>b.onclick=run(async()=>{const d=b.dataset.d,x=prompt("Holiday name (empty to remove)",HD[d]?.name||"");if(x===null)return;const r=col("holidays").doc(d);if(x)await r.set({name:x,date:d,type:"Public Holiday",confirmed:confirm("Is this holiday CONFIRMED? OK = yes (red), Cancel = no (yellow)")});else await r.delete();await log(x?"Saved holiday":"Removed holiday",d+" "+x);render()}))}
 
 async function staff(){const list=await rows(db.collection("members").where("ownerUid","==",org));let edit;
-$("v").innerHTML=`<div class="c"><h3 id="h">New staff</h3><input id="n" placeholder="Name"><input id="l" placeholder="Staff ID (example: tk001)" autocapitalize="none"><input id="p" type="password" placeholder="PIN (6 or more)"><input id="g" placeholder="Designation"><input id="ph" placeholder="Phone"><small>Joining date (English date)</small><input id="j" type="date"><select id="r"><option>Staff</option><option>Manager</option></select><button id="save">Save</button></div>`+list.map((p,i)=>`<div class="c"><b>${E(p.name)}</b> (${E(p.login)}) ${E(p.role)} ${p.active?"":"<b>Disabled</b>"}<br>${E(p.designation)} ${E(p.phone)}<br>${p.joined?"Joined "+D(p.joined):""}<br><button class="s" data-e="${i}">Edit</button> <button class="s" data-a="${i}">${p.active?"Disable":"Enable"}</button></div>`).join("");
+$("v").innerHTML=`<div class="c"><h3 id="h">New staff</h3><input id="n" placeholder="Name"><input id="l" placeholder="Staff ID (example: tk001)" autocapitalize="none"><input id="p" type="password" placeholder="PIN (6 or more)"><input id="g" placeholder="Designation"><input id="ph" placeholder="Phone"><small>Joining date (English date)</small><input id="j" type="date"><select id="r"><option>Staff</option><option>Manager</option></select><button id="save">Save</button></div>`+list.map((p,i)=>`<div class="c"><b>${E(p.name)}</b> (${E(p.login)}) ${E(p.role)} ${p.active?"":"<b>Disabled</b>"}<br>${E(p.designation)} ${E(p.phone)}<br>${p.joined?"Joined "+D(p.joined):""}<br><button class="s" data-e="${i}">Edit</button> <button class="s" data-a="${i}">${p.active?"Disable":"Enable"}</button>${me.role=="Admin"?` <button class="s" data-pw="${i}">Reset password</button> <button class="s" data-del="${i}">Delete</button>`:""}</div>`).join("");
+document.querySelectorAll("[data-pw]").forEach(b=>b.onclick=run(async()=>{const p=list[b.dataset.pw],x=prompt("New password or PIN for "+p.name+" (6 or more)");if(x===null)return;if(x.length<6)return alert("Use 6 or more characters.");
+await server("reset",p.id,x);await log("Reset password",p.name);alert("Password changed for "+p.name+".")}));
+document.querySelectorAll("[data-del]").forEach(b=>b.onclick=run(async()=>{const p=list[b.dataset.del];if(!confirm("Delete "+p.name+"? This cannot be undone. Past attendance stays."))return;
+try{await server("delete",p.id)}catch(e){await db.doc("members/"+p.id).delete();alert("Staff removed from the app, but the server function did not run, so Staff ID "+p.login+" cannot be reused yet.")}
+await log("Deleted staff",p.name);render()}));
 document.querySelectorAll("[data-a]").forEach(b=>b.onclick=run(async()=>{const p=list[b.dataset.a];await db.doc("members/"+p.id).update({active:!p.active});await log(p.active?"Disabled staff":"Enabled staff",p.name);render()}));
 document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const p=edit=list[b.dataset.e];$("h").textContent="Edit staff (ID and PIN cannot change)";for(const[k,f]of Object.entries({n:"name",l:"login",g:"designation",ph:"phone",j:"joined",r:"role"}))$(k).value=p[f]||"";$("l").disabled=$("p").disabled=true;scrollTo(0,0)});
 $("save").onclick=run(async()=>{const o={name:V("n"),designation:V("g"),phone:V("ph"),joined:V("j"),role:V("r")};if(!o.name)return alert("Add a name.");
