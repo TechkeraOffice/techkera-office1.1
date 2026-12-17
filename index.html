@@ -100,7 +100,7 @@ body.still .line i,body.still .line u,body.still .line svg{display:none}body.sti
 #ov{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:#fff;background:radial-gradient(circle at 50% 40%,#16566d,#040b12 75%);animation:ovo .4s 2.6s forwards}
 #ov h1{margin:0;font-size:clamp(2rem,7vw,3.6rem);line-height:1.25}#ov h1 i{display:inline-block;font-style:normal;white-space:pre;animation:pop .5s cubic-bezier(.2,1.6,.4,1) both}
 #ov h1 b{display:block;color:#7fe7ff;text-shadow:0 0 22px #35e0ff99;overflow-wrap:anywhere;animation:pop .6s .6s cubic-bezier(.2,1.6,.4,1) both}
-#ov p{margin:0;max-width:520px;font-size:clamp(1.05rem,3.5vw,1.4rem);color:#dff6ff}#ov p i{display:inline-block;font-style:normal;animation:rise .4s both}
+#ov p{margin:0;max-width:520px;font-size:clamp(1.05rem,3.5vw,1.4rem);color:#dff6ff}#ov p s{display:inline-block;text-decoration:none}#ov p i{display:inline-block;font-style:normal;animation:rise .35s both,wv .7s ease-in-out infinite}@keyframes wv{50%{transform:translateY(-7px);color:#7fe7ff}}
 #ov u{width:180px;height:3px;border-radius:3px;background:#35e0ff;box-shadow:0 0 12px #35e0ff;animation:fill 2.6s linear both}
 @keyframes pop{from{opacity:0;translate:0 30px;scale:.4}}@keyframes rise{from{opacity:0;translate:0 14px;filter:blur(6px)}}@keyframes fill{from{scale:0 1}}@keyframes ovo{to{opacity:0}}
 .still #ov *{animation:none!important}@media (prefers-reduced-motion:reduce){#ov *{animation:none!important}}
@@ -146,13 +146,13 @@ const npt=(d=new Date())=>d.toLocaleDateString("en-CA",{timeZone:"Asia/Kathmandu
 const tm=t=>t?t.toDate().toLocaleTimeString("en-GB",{timeZone:"Asia/Kathmandu",hour:"2-digit",minute:"2-digit"}):"-";
 const stamp=()=>firebase.firestore.FieldValue.serverTimestamp();
 // Greeting by Nepal time
-const greet=()=>{const h=+new Date().toLocaleString("en-US",{timeZone:"Asia/Kathmandu",hour:"numeric",hourCycle:"h23"});return h>=4&&h<12?"Good morning":h>=12&&h<17?"Good afternoon":"Good evening"};
+const greet=()=>{const h=+new Date().toLocaleString("en-US",{timeZone:"Asia/Kathmandu",hour:"numeric",hourCycle:"h23"});return h>=4&&h<12?"Good Morning":h>=12&&h<17?"Good Afternoon":"Good Evening"};
 // One message per day (31 each, so no repeat for a month)
 const HI=("Fresh day, fresh ideas. Let's make it count.|Your desk missed you. The chair says so too.|Good to see you. Big things start with one click.|You showed up. That is already a win.|May your code run and your calls be short.|One task at a time, and the list will surrender.|Today looks better now that you are here.|Bring your smile. We have plenty of tasks.|Small steps today make big news later.|Your ideas are welcome here. Even the wild ones.|Start with the hard one and enjoy the rest.|Let's turn pending into done.|Great work begins with a good mood.|The team just got stronger. Hello!|May your Wi-Fi be fast and your meetings faster.|Think big, save often.|You have got this. Probably even before tea.|Every expert once clicked the wrong button.|Make today a little better than yesterday.|Innovation is waiting. It asked for you by name.|A calm mind fixes bugs faster.|Help someone today. It comes back around.|New day, clean slate, same awesome you.|Focus mode: ready when you are.|Do it well once and thank yourself later.|Your effort builds this place. Welcome in.|Let's create something worth showing off.|Questions are free. Ask as many as you like.|Progress loves people who begin.|Stand tall. Your work matters here.|Integrate, innovate, and remember to hydrate.").split("|");
 const BYE=("Work saved, hero mode off. See you soon!|Your keyboard can finally rest.|You did good. Now go enjoy being you.|The tasks promise to behave until you return.|Close the tabs in your head too.|Go collect your well-earned relax points.|The bugs will miss you. We will miss you more.|Off you go. Real life has better graphics.|Thank you for today. It mattered.|Your chair is now officially on break.|Leave the worries here. They have no ID card.|Mission complete. Snacks are the next objective.|See you soon, with fresh energy and new ideas.|Logging out of work, logging in to life.|Stretch those shoulders. They carried a lot.|Call someone who makes you laugh.|The office will try to survive without you.|Good work travels home as a good mood.|Rest well. Great ideas need recharging.|Your to-do list says: fine, go.|No more meetings. Enjoy the silence.|Drink some water. Your screen never reminded you.|You solved enough puzzles for now.|Go make some memories, not tickets.|Power down gently. You are not a server.|Tomorrow's problems can wait their turn.|Your effort today did not go unnoticed.|Take the long way home if it makes you smile.|Sleep is the best software update.|Proud of the work. Prouder of the person.|Exit successful. No errors found.").split("|");
 // Full screen animated message
 function show(title,list){const n=Math.floor(Date.parse(npt())/864e5),o=document.createElement("div");o.id="ov";
-o.innerHTML=`<h1>${[...title].map((c,i)=>`<i style="animation-delay:${i*40}ms">${c}</i>`).join("")}<b>${E(me.name)}</b></h1><p>${list[n%list.length].split(" ").map((w,i)=>`<i style="animation-delay:${900+i*90}ms">${E(w)}</i>`).join(" ")}</p><u></u>`;
+o.innerHTML=`<h1>${[...title].map((c,i)=>`<i style="animation-delay:${i*40}ms">${c}</i>`).join("")}<b>${E(me.name)}</b></h1><p>${(k=>list[n%list.length].split(" ").map(w=>`<s>${[...w].map(c=>`<i style="animation-delay:${700+k*22}ms,${1050+k++*22}ms">${E(c)}</i>`).join("")}</s>`).join(" "))(0)}</p><u></u>`;
 document.body.append(o);return new Promise(r=>setTimeout(()=>{o.remove();r()},3000))}
 setInterval(()=>{if($("hi")&&me)$("hi").textContent=greet()+", "+me.name},3e4);
 let hello=false;
@@ -175,7 +175,7 @@ async function clockIn(){const day=npt(),r=att1(day),a=await myAtt(day);
 if(!a)await r.set({uid:user.uid,name:me.name,date:day,inTime:stamp()});
 else if(fresh&&a.outTime)await r.update({outTime:firebase.firestore.FieldValue.delete()});
 if(fresh||!a)await log("Logged in",day)}
-async function signOut(){$("out").disabled=true;const bye=show("Bye bye,",BYE);try{if(me&&me.role!="Admin")for(const d of[npt(),npt(new Date(Date.now()-864e5))]){const r=att1(d),a=await myAtt(d);
+async function signOut(){$("out").disabled=true;const bye=show("Bye Bye,",BYE);try{if(me&&me.role!="Admin")for(const d of[npt(),npt(new Date(Date.now()-864e5))]){const r=att1(d),a=await myAtt(d);
 if(a&&!a.outTime){await r.update({outTime:stamp()});await log("Logged out",d);break}}}catch(e){alert("Logout time not saved: "+e.message)}
 await bye;await firebase.auth().signOut()}
 const WORKER="https://techkera-staff.jhonsnow7289.workers.dev";
