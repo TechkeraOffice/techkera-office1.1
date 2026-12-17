@@ -232,7 +232,7 @@ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=run(async()=>{const x
 if($("add"))$("add").onclick=run(async()=>{if(!V("ti")||!picked.size)return alert("Add a title and staff.");await col("tasks").add({title:V("ti"),type:V("ty"),priority:V("pr"),assignedTo:[...picked.keys()][0],toName:[...picked.values()][0],assignees:[...picked.keys()],assigneeNames:[...picked.values()],client:V("cl"),byName:me.name,remarks:V("re"),deadline:V("dl"),deadlineTime:"",assigned:npt(),received:"",completed:"",status:"Pending",comments:[]});const n=V("cl");if(n&&!clients.some(c=>c.name.toLowerCase()==n.toLowerCase())){await col("clients").add({name:n});await log("Added client",n)}await log("Added task",V("ti"));render()})}
 
 async function settings(){const h=!boss()?[]:await rows(col("history").where("at",">",new Date(Date.now()-2592e6)).orderBy("at","desc").limit(100));
-$("v").innerHTML=`<div class="c"><h3>Settings</h3><button id="sn">Click sound: ${snd?"On":"Off"}</button><button id="mo">Motion graphics: ${mot?"On":"Off"}</button><button onclick="$('dm').click();this.textContent='Night mode: '+(dark?'On':'Off')">Night mode: ${dark?"On":"Off"}</button><button onclick="$('np').click()">Numbers: ${np?"नेपाली":"English"}</button><button onclick="$('out').click()">Sign out</button></div><div class="c"><h3>Write your own quotes</h3><textarea id="qt" placeholder="Up to 5 quotes, one on each line">${E((qget().list||[]).join("\n"))}</textarea><button onclick="saveQuotes()">Save</button><button onclick="autoQuotes()">Use auto quotes</button></div>${boss()?`<div class="c"><h3>History (last 30 days, newest 100)</h3>${h.map(r=>`<p><b>${E(r.by)}</b>: ${E(r.action)} – ${E(r.what)}<br><small>${r.at?D(npt(r.at.toDate()))+" "+tm(r.at):""}</small></p>`).join("")||"No changes yet."}</div>`:""}`;
+$("v").innerHTML=`<div class="c"><h3>Settings</h3><button id="sn">Click sound: ${snd?"On":"Off"}</button><button id="mo">Motion graphics: ${mot?"On":"Off"}</button><button onclick="$('dm').click();this.textContent='Night mode: '+(dark?'On':'Off')">Night mode: ${dark?"On":"Off"}</button><button onclick="$('np').click()">Numbers: ${np?"नेपाली":"English"}</button><button onclick="$('out').click()">Sign out</button></div>${me.role=="Admin"?`<div class="c"><h3>Monthly backup and clean-up</h3><small>Attendance and leave for one finished month.</small><input id="am" type="month" onchange="arc=null;$('ad').disabled=true"><button onclick="backup()">1. Download Excel</button><button id="ad" onclick="removeMonth()" disabled>2. Delete that month</button></div>`:""}<div class="c"><h3>Write your own quotes</h3><textarea id="qt" placeholder="Up to 5 quotes, one on each line">${E((qget().list||[]).join("\n"))}</textarea><button onclick="saveQuotes()">Save</button><button onclick="autoQuotes()">Use auto quotes</button></div>${boss()?`<div class="c"><h3>History (last 30 days, newest 100)</h3>${h.map(r=>`<p><b>${E(r.by)}</b>: ${E(r.action)} – ${E(r.what)}<br><small>${r.at?D(npt(r.at.toDate()))+" "+tm(r.at):""}</small></p>`).join("")||"No changes yet."}</div>`:""}`;
 $("sn").onclick=()=>{snd=!snd;keep("snd",snd);render()};$("mo").onclick=()=>{mot=!mot;keep("mot",mot);document.body.classList.toggle("still",!mot);render()}}
 addEventListener("pointerover",e=>{const t=e.target.closest?.("[data-tip]"),p=$("pop");p.style.display=t?"block":"none";if(!t)return;p.textContent=t.dataset.tip;const r=t.getBoundingClientRect();p.style.left=Math.max(8,Math.min(r.right+8,innerWidth-290))+"px";p.style.top=r.top+"px"});
 const table=(h,r)=>`<div class="sc"><table><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${r.map(a=>`<tr>${a.map((x,i)=>`<td data-l="${h[i]}">${E(x)}</td>`).join("")}</tr>`).join("")}</table></div>${r.length?"":"<p>No records.</p>"}`;
@@ -257,7 +257,7 @@ $("v").onchange=draw;draw();$("dl").onclick=()=>save("work-report",H,out)}
 
 async function att(){let err="";if(me.role!="Admin")await clockIn().catch(e=>err=e.message);
 const people=await team(),mineOnly=c=>boss()?c:c.where("uid","==",user.uid);
-const A=await rows(boss()?col("attendance").orderBy("date","desc").limit(1000):mineOnly(col("attendance"))),L=await rows(mineOnly(col("leaves"))),HD=(await rows(col("holidays"))).filter(h=>h.confirmed);
+const A=await rows(boss()?attRange():mineOnly(col("attendance"))),L=await rows(mineOnly(col("leaves"))),HD=(await rows(col("holidays"))).filter(h=>h.confirmed);
 const dt=t=>t?t.toDate().toLocaleString("en-GB",{timeZone:"Asia/Kathmandu",day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"}):"-";
 const hms=n=>Math.floor(n/3600)+" h "+Math.floor(n%3600/60)+" m "+n%60+" s";
 const all=A.map(a=>({uid:a.uid,name:a.name,date:a.date,code:"P",in:dt(a.inTime),out:dt(a.outTime),sec:a.inTime&&a.outTime?a.outTime.seconds-a.inTime.seconds:0}));
@@ -276,7 +276,9 @@ let label={d:"Today ("+t+")",w:"This week (from "+week(t)+")",m:month(t)}[p]||"A
 if(V("f")||V("z"))label+=", "+(V("f")||"start")+" to "+(V("z")||"today");
 tot=Object.entries(sum).map(([n,v])=>[n,label,hms(v)]);if(tot.length>1)tot.push(["All staff",label,hms(all_)]);
 $("res").innerHTML=table(H,out)+"<h3>Total working time</h3>"+table(["Staff","Period","Hours, minutes, seconds"],tot)};
-$("v").onchange=draw;draw();$("dl").onclick=()=>save("attendance",H,[...out,[],["Staff","Period","Total time"],...tot]);
+for(const[id,k]of[["pd","p"],["f","f"],["z","z"],["o","o"],["sn2","s"]])if($(id))$(id).value=attF[k];
+$("v").onchange=e=>{const id=e.target.id;if((id=="f"||id=="z")&&e.target.value)$("pd").value="";if(id=="pd"){$("f").value="";$("z").value=""}
+attF={p:V("pd"),f:V("f"),z:V("z"),o:V("o"),s:$("sn2")?V("sn2"):""};if(boss()&&["pd","f","z"].includes(id))render();else draw()};draw();$("dl").onclick=()=>save("attendance",H,[...out,[],["Staff","Period","Total time"],...tot]);
 if($("la"))$("la").onclick=run(async()=>{if(!V("lc")||!V("lf")||V("lt")<V("lf"))return alert("Check leave type and dates.");await col("leaves").add({uid:user.uid,name:me.name,code:V("lc"),from:V("lf"),to:V("lt"),reason:V("lr"),status:"Pending"});await log("Asked leave",V("lc"));render()});
 document.querySelectorAll("[data-y],[data-n]").forEach(b=>b.onclick=run(async()=>{const st=b.dataset.y?"Approved":"Rejected";await col("leaves").doc(b.dataset.y||b.dataset.n).update({status:st});await log(st+" leave",b.parentNode.firstChild.textContent);render()}))}
 
@@ -332,4 +334,21 @@ box.innerHTML=l.length?l.slice(0,3).map(t=>`<p>${E(t.title)}<small>${t.deadline?
 catch(e){pc.at=0;h.querySelector("#bp").textContent="Could not load tasks."}}
 new MutationObserver(banner).observe($("app"),{childList:true,subtree:true});
 setInterval(nextQuote,1e4);
+
+// Attendance range and monthly backup
+let attF={p:"m",f:"",z:"",o:"-1",s:""},arc=null;
+function attRange(){let q=col("attendance");const from=attF.f||(attF.p?npt(new Date(Date.now()-45*864e5)):"");
+if(from)q=q.where("date",">=",from);if(attF.z)q=q.where("date","<=",attF.z);return q.orderBy("date","desc")}
+const backup=run(async()=>{const m=V("am");arc=null;$("ad").disabled=true;if(!m||m>=npt().slice(0,7))return alert("Choose a month that has finished.");
+const a=m+"-01",b=m+"-31",get=async(c,k)=>(await col(c).where(k,">=",a).where(k,"<=",b).get()).docs;
+const A=await get("attendance","date"),L=(await get("leaves","from")).filter(d=>d.data().to<=b);
+if(!A.length&&!L.length)return alert("No records for "+m+".");
+const t=x=>x?x.toDate().toLocaleString("en-GB",{timeZone:"Asia/Kathmandu"}):"",wb=XLSX.utils.book_new(),add=(n,r)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(r),n);
+add("Attendance",[["Staff","Date","BS date","Login time","Logout time","Hours"],...A.map(d=>d.data()).sort((p,q)=>p.date.localeCompare(q.date)).map(r=>[r.name,r.date,bs(r.date),t(r.inTime),t(r.outTime),r.inTime&&r.outTime?+((r.outTime.seconds-r.inTime.seconds)/3600).toFixed(2):""])]);
+add("Leave",[["Staff","Type","From","To","Reason","Status"],...L.map(d=>d.data()).map(l=>[l.name,l.code,l.from,l.to,l.reason,l.status])]);
+XLSX.writeFile(wb,"techkera-"+m+".xlsx");arc={m,refs:[...A,...L].map(d=>d.ref)};$("ad").disabled=false});
+const removeMonth=run(async()=>{if(!arc||arc.m!=V("am"))return alert("Download that month first.");
+if(prompt("First open the Excel file and check it. Deleting "+arc.refs.length+" records of "+arc.m+" cannot be undone. Type DELETE to continue.")!="DELETE")return;
+$("ad").disabled=true;for(let i=0;i<arc.refs.length;i+=400){const w=db.batch();arc.refs.slice(i,i+400).forEach(r=>w.delete(r));await w.commit()}
+await log("Deleted old records",arc.m);alert("Deleted "+arc.m+".");arc=null});
 </script></body></html>
